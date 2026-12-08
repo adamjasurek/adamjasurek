@@ -378,7 +378,7 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
             f'fill="{color}" stroke="{INK}" stroke-width="4"/>'
         )
         label, _ = set_text(glyphs, "mono", caption, tx + 20, tile_y + 34, 18, INK, track=1.5)
-        number = set_rolling(glyphs, value, tx + 18, tile_y + 98, 58, INK, f"n{i}", delay=0.15 * i)
+        number = set_rolling(glyphs, value, tx + 18, tile_y + 98, 58, INK, f"n{i}", delay=4.0 + 0.15 * i)
         parts.append("  " + label)
         parts.append("  " + number)
 

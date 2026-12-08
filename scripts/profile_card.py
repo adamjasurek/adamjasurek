@@ -254,6 +254,54 @@ def set_text(glyphs: dict[str, Any], face: str, text: str, x: float, y: float,
     return group, width
 
 
+def set_rolling(glyphs: dict[str, Any], text: str, x: float, y: float, size: float,
+                fill: str, uid: str, delay: float = 0.0) -> str:
+    """Display-face number whose digits roll up to their value (odometer).
+
+    Pure CSS animation, so it plays inside a README <img>. Each digit column
+    stacks the digits it rolls through *above* the final one, so with no
+    animation (or prefers-reduced-motion) the resting state is the real value.
+    """
+    chars = glyphs["faces"]["display"]
+    s = size / glyphs["unitsPerEm"]
+    line = size * 1.15
+    width = sum(chars.get(ch, chars[" "])["adv"] for ch in text) * s
+    top, bottom = y - size * 0.8, y + size * 0.16
+    out = [
+        f'<clipPath id="{uid}"><rect x="{x - 4:.1f}" y="{top:.1f}" '
+        f'width="{width + 8:.1f}" height="{bottom - top:.1f}"/></clipPath>',
+        f'<g clip-path="url(#{uid})" fill="{fill}">',
+    ]
+    digits = [ch for ch in text if ch.isdigit()]
+    cx = x
+    seen = 0
+    for ch in text:
+        g = chars.get(ch, chars[" "])
+        adv = g["adv"] * s
+        if not ch.isdigit():
+            if g["d"]:
+                out.append(f'<path transform="translate({cx:.1f} {y:.1f}) scale({s:.5f})" d="{g["d"]}"/>')
+            cx += adv
+            continue
+        from_right = len(digits) - 1 - seen
+        seen += 1
+        cycles = {0: 2, 1: 1}.get(from_right, 0)
+        target = int(ch)
+        seq = [str(d % 10) for d in range(0, cycles * 10 + target + 1)]
+        steps = len(seq) - 1
+        out.append(
+            f'<g class="roll" style="--from:{steps * line:.1f}px;animation-delay:{delay:.2f}s">'
+        )
+        for k, dch in enumerate(seq):
+            dy = y - (steps - k) * line
+            dx = cx + (adv - chars[dch]["adv"] * s) / 2
+            out.append(f'<use href="#d{dch}" transform="translate({dx:.1f} {dy:.1f}) scale({s:.5f})"/>')
+        out.append("</g>")
+        cx += adv
+    out.append("</g>")
+    return "".join(out)
+
+
 def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> str:
     glyphs = load_glyphs()
 
@@ -296,6 +344,17 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
     )
     parts.append(f"  <title>{escape(title)}</title>")
     parts.append(f"  <desc>{escape(desc)}</desc>")
+    digit_defs = "".join(
+        f'<path id="d{d}" d="{glyphs["faces"]["display"][str(d)]["d"]}"/>' for d in range(10)
+    )
+    parts.append(f"  <defs>{digit_defs}</defs>")
+    parts.append(
+        "  <style>"
+        "@keyframes roll{from{transform:translateY(var(--from))}to{transform:translateY(0)}}"
+        ".roll{animation:roll 1.8s cubic-bezier(.16,.84,.24,1) both}"
+        "@media (prefers-reduced-motion:reduce){.roll{animation:none}}"
+        "</style>"
+    )
     parts.append(
         f'  <rect x="{card_x + shadow}" y="{card_y + shadow}" '
         f'width="{card_w}" height="{card_h}" fill="{pal["card_shadow"]}"/>'
@@ -316,7 +375,7 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
             f'fill="{color}" stroke="{INK}" stroke-width="4"/>'
         )
         label, _ = set_text(glyphs, "mono", caption, tx + 20, tile_y + 34, 18, INK, track=1.5)
-        number, _ = set_text(glyphs, "display", value, tx + 18, tile_y + 98, 58, INK)
+        number = set_rolling(glyphs, value, tx + 18, tile_y + 98, 58, INK, f"n{i}", delay=0.15 * i)
         parts.append("  " + label)
         parts.append("  " + number)
 
@@ -388,6 +447,8 @@ def self_test() -> None:
         assert "On GitHub since 2024. 30 repositories. 2,155 commits." in svg
         assert YELLOW in svg and LIME in svg and PINK in svg
         assert "<script" not in svg and "<text" not in svg
+        assert svg.count('class="roll"') == 4 + 2 + 4  # 2024, 30, 2155
+        assert "prefers-reduced-motion" in svg
         assert 'viewBox="0 0 1200 236"' in svg
         for banned in ("rajwood", "arealmorkov", "dlabanec", "foodtrucky", "plzenskydvur"):
             assert banned.lower() not in svg.lower()

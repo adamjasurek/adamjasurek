@@ -22,7 +22,7 @@
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="./assets/stack-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="./assets/stack.svg">
-  <img src="./assets/stack.svg" alt="Frontend: TypeScript, React, Next.js, Tailwind, Three.js, R3F, GSAP. Backend: Node.js, Python, SQL, REST, webhooks. Automation: n8n, Apify, Gemini API, multi-agent workflows. Shipping: Vercel, Netlify, Git." width="100%">
+  <img src="./assets/stack.svg" alt="Frontend: TypeScript, React, Next.js, Tailwind, Three.js, R3F, GSAP. Backend: Node.js, Python, C#, Java, SQL, REST, webhooks. Automation: n8n, Apify, Telegram bots. AI: Claude Code, Gemini API, multi-agent workflows. Shipping: Vercel, Netlify, Cloudflare, Git." width="100%">
 </picture>
 
 <br><br>

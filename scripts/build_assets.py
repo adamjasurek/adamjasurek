@@ -169,9 +169,10 @@ def section_header(num: str, label: str, accent: str, t: dict, D: Face, M: Face)
 
 STACK = [
     ("FRONTEND", YELLOW, ["TypeScript", "React", "Next.js", "Tailwind", "Three.js", "R3F", "GSAP"]),
-    ("BACKEND", LIME, ["Node.js", "Python", "SQL", "REST", "Webhooks"]),
-    ("AUTOMATION", PINK, ["n8n", "Apify", "Gemini API", "Multi-agent"]),
-    ("SHIPPING", PAPER, ["Vercel", "Netlify", "Git"]),
+    ("BACKEND", LIME, ["Node.js", "Python", "C#", "Java", "SQL", "REST", "Webhooks"]),
+    ("AUTOMATION", PINK, ["n8n", "Apify", "Telegram bots"]),
+    ("AI", YELLOW, ["Claude Code", "Gemini API", "Multi-agent"]),
+    ("SHIPPING", PAPER, ["Vercel", "Netlify", "Cloudflare", "Git"]),
 ]
 
 

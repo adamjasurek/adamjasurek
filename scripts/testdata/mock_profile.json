@@ -1,0 +1,9 @@
+{
+  "createdAt": "2024-05-07T10:34:37Z",
+  "repositoryCount": 30,
+  "commitYears": [
+    {"totalCommitContributions": 412, "restrictedContributionsCount": 0},
+    {"totalCommitContributions": 1103, "restrictedContributionsCount": 0},
+    {"totalCommitContributions": 640, "restrictedContributionsCount": 0}
+  ]
+}

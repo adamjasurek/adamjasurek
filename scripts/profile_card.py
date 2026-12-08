@@ -31,7 +31,9 @@ count (the token could not see a private breakdown), those hidden
 contributions are omitted from the total and a warning is printed.
 
 The SVG never lists repository names — only aggregate counts
-(years on GitHub, repos, and commits). The contribution calendar is
+(year joined, repos, and commits). Text is drawn from the outline atlas
+in scripts/glyphs.json (written by build_assets.py), so this script stays
+stdlib-only and the card renders identically everywhere. The contribution calendar is
 left to GitHub's native profile graph, so this card does not fetch or
 draw one.
 """
@@ -54,7 +56,7 @@ GRAPHQL_URL = "https://api.github.com/graphql"
 SCRIPT_DIR = Path(__file__).resolve().parent
 ROOT = SCRIPT_DIR.parent
 DEFAULT_OUT = ROOT / "profile-card.svg"
-NAME_PATHS_FILE = SCRIPT_DIR / "name_paths.json"
+GLYPHS_FILE = SCRIPT_DIR / "glyphs.json"
 
 # Palette (matches the profile banner) — used for name plate and stat tiles
 PAPER = "#FFF8EB"
@@ -77,14 +79,6 @@ THEMES = {
         "card_shadow": "#000000",
     },
 }
-
-FONT = "ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif"
-
-
-def load_name_paths() -> dict[str, Any]:
-    data = json.loads(NAME_PATHS_FILE.read_text(encoding="utf-8"))
-    return data
-
 
 # ---------------------------------------------------------------------------
 # Time windows and copy
@@ -232,14 +226,36 @@ def fetch_profile(token: str, login: str, now: datetime) -> dict[str, Any]:
 # SVG
 # ---------------------------------------------------------------------------
 
-def path_els(paths: list[str], fill: str = INK) -> str:
-    return "\n".join(f'<path fill="{fill}" d="{d}"/>' for d in paths)
+def load_glyphs() -> dict[str, Any]:
+    return json.loads(GLYPHS_FILE.read_text(encoding="utf-8"))
+
+
+def set_text(glyphs: dict[str, Any], face: str, text: str, x: float, y: float,
+             size: float, fill: str, track: float = 0.0) -> tuple[str, float]:
+    """Lay out text from the outline atlas (built by build_assets.py).
+
+    Returns an SVG <g> with one path per glyph (baseline at y) and the width.
+    """
+    chars = glyphs["faces"][face]
+    upm = glyphs["unitsPerEm"]
+    s = size / upm
+    parts: list[str] = []
+    cx = 0.0
+    for ch in text:
+        g = chars.get(ch) or chars[" "]
+        if g["d"]:
+            parts.append(f'<path transform="translate({cx:.1f} 0)" d="{g["d"]}"/>')
+        cx += g["adv"] + track / s
+    width = cx * s - (track if text else 0)
+    group = (
+        f'<g fill="{fill}" transform="translate({x:.2f} {y:.2f}) scale({s:.5f})">'
+        + "".join(parts) + "</g>"
+    )
+    return group, width
 
 
 def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> str:
-    name = load_name_paths()
-    name_paths = name["paths"]
-    name_bbox = name["bbox"]
+    glyphs = load_glyphs()
 
     created = parse_iso(profile["createdAt"])
     repos = int(profile["repositoryCount"])
@@ -252,48 +268,34 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
         raise ValueError(f"unknown theme: {theme!r}")
     pal = THEMES[theme]
 
-    # Name plate + three stat tiles; no contribution graph.
-    # Top/side padding matches the previous card (24px from the card edge).
-    vw, vh = 1200, 262
-    card_x, card_y = 12, 12
-    card_w, card_h = 1156, 222
+    # One card, three stat tiles. The name lives in the banner, not here.
+    vw, vh = 1200, 236
+    card_x, card_y, card_w, card_h = 12, 12, 1156, 188
     shadow = 16
-
-    plate_x, plate_y = 40, 36
-    plate_w, plate_h = 1100, 78
-    bx0, by0, bx1, by1 = name_bbox
-    inner_top = plate_y + 2
-    inner_bot = plate_y + plate_h - 2
-    glyph_h = by1 - by0
-    pad = ((inner_bot - inner_top) - glyph_h) / 2
-    name_cx = plate_x + 22
-    name_baseline = inner_top + pad - by0
-
-    tile_y = 132
-    tile_h = 78
-    tile_gap = 16
-    tiles_x = 40
-    tiles_w = 1100
-    tile_w = (tiles_w - 2 * tile_gap) / 3
+    pad = 36
+    gap = 20
+    tile_y, tile_h = card_y + 34, 120
+    tile_w = (card_w - 2 * pad - 2 * gap) / 3
 
     tiles = [
-        (LIME, "Joined GitHub", joined.replace("Joined GitHub ", "")),
-        (YELLOW, "repos", format_int(repos)),
-        (PINK, "commits", format_int(commits)),
+        (YELLOW, "ON GITHUB SINCE", str(created.year)),
+        (LIME, "REPOSITORIES", format_int(repos)),
+        (PINK, "COMMITS", format_int(commits)),
     ]
 
     parts: list[str] = []
     parts.append('<?xml version="1.0" encoding="UTF-8"?>')
-    parts.append(
-        f'<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}" '
-        f'viewBox="0 0 {vw} {vh}" role="img" aria-labelledby="title desc">'
-    )
     title = "Adam Jašúrek on GitHub"
     desc = (
-        f"{joined}. {format_int(repos)} repos. {format_int(commits)} commits."
+        f"On GitHub since {created.year}. {format_int(repos)} repositories. "
+        f"{format_int(commits)} commits."
     )
-    parts.append(f'  <title id="title">{escape(title)}</title>')
-    parts.append(f'  <desc id="desc">{escape(desc)}</desc>')
+    parts.append(
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{vw}" height="{vh}" '
+        f'viewBox="0 0 {vw} {vh}" role="img" aria-label="{escape(desc)}">'
+    )
+    parts.append(f"  <title>{escape(title)}</title>")
+    parts.append(f"  <desc>{escape(desc)}</desc>")
     parts.append(
         f'  <rect x="{card_x + shadow}" y="{card_y + shadow}" '
         f'width="{card_w}" height="{card_h}" fill="{pal["card_shadow"]}"/>'
@@ -302,53 +304,24 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
         f'  <rect x="{card_x}" y="{card_y}" width="{card_w}" height="{card_h}" '
         f'fill="{pal["card_fill"]}" stroke="{pal["card_stroke"]}" stroke-width="8"/>'
     )
-    parts.append(
-        f'  <rect x="{plate_x + 6}" y="{plate_y + 6}" width="{plate_w}" '
-        f'height="{plate_h}" fill="{pal["card_shadow"]}"/>'
-    )
-    parts.append(
-        f'  <rect x="{plate_x}" y="{plate_y}" width="{plate_w}" height="{plate_h}" '
-        f'fill="{YELLOW}" stroke="{INK}" stroke-width="4"/>'
-    )
-    parts.append(f'  <g transform="translate({name_cx:.2f}, {name_baseline:.2f})">')
-    parts.append(path_els(name_paths))
-    parts.append("  </g>")
 
     for i, (color, caption, value) in enumerate(tiles):
-        tx = tiles_x + i * (tile_w + tile_gap)
+        tx = card_x + pad + i * (tile_w + gap)
         parts.append(
-            f'  <rect x="{tx + 5:.2f}" y="{tile_y + 5}" width="{tile_w:.2f}" '
+            f'  <rect x="{tx + 6:.2f}" y="{tile_y + 6}" width="{tile_w:.2f}" '
             f'height="{tile_h}" fill="{pal["card_shadow"]}"/>'
         )
         parts.append(
             f'  <rect x="{tx:.2f}" y="{tile_y}" width="{tile_w:.2f}" height="{tile_h}" '
-            f'fill="{PAPER}" stroke="{INK}" stroke-width="4"/>'
-        )
-        parts.append(
-            f'  <rect x="{tx:.2f}" y="{tile_y}" width="{tile_w:.2f}" height="10" '
             f'fill="{color}" stroke="{INK}" stroke-width="4"/>'
         )
-        if i == 0:
-            parts.append(
-                f'  <text x="{tx + 18:.2f}" y="{tile_y + 30}" font-family="{FONT}" '
-                f'font-size="13" font-weight="600" fill="{INK}">{escape(caption)}</text>'
-            )
-            parts.append(
-                f'  <text x="{tx + 18:.2f}" y="{tile_y + 58}" font-family="{FONT}" '
-                f'font-size="24" font-weight="800" fill="{INK}">{escape(value)}</text>'
-            )
-        else:
-            parts.append(
-                f'  <text x="{tx + 18:.2f}" y="{tile_y + 42}" font-family="{FONT}" '
-                f'font-size="32" font-weight="800" fill="{INK}">{escape(value)}</text>'
-            )
-            parts.append(
-                f'  <text x="{tx + 18:.2f}" y="{tile_y + 64}" font-family="{FONT}" '
-                f'font-size="13" font-weight="600" fill="{INK}">{escape(caption)}</text>'
-            )
+        label, _ = set_text(glyphs, "mono", caption, tx + 20, tile_y + 34, 18, INK, track=1.5)
+        number, _ = set_text(glyphs, "display", value, tx + 18, tile_y + 98, 58, INK)
+        parts.append("  " + label)
+        parts.append("  " + number)
 
     parts.append("</svg>")
-    _ = restricted  # reserved for callers via build(); kept out of the SVG
+    _ = (restricted, joined)  # reported via build() meta, kept out of the SVG
     return "\n".join(parts) + "\n"
 
 
@@ -412,39 +385,18 @@ def self_test() -> None:
     assert "2 years ago" in meta["joined"]
     assert "days" not in meta
     for svg in (light, dark):
-        assert "Adam Jašúrek" in svg
-        assert "2,155" in svg
-        assert "2 years ago" in svg
-        assert ">30<" in svg or ">30</text>" in svg
+        assert "On GitHub since 2024. 30 repositories. 2,155 commits." in svg
         assert YELLOW in svg and LIME in svg and PINK in svg
-        assert "<script" not in svg
-        assert 'viewBox="0 0 1200 262"' in svg
-        assert 'height="262"' in svg
-        # No contribution graph, legend, or leftover calendar copy
-        assert "Contribution graph" not in svg
-        assert ">Less<" not in svg and ">More<" not in svg
-        assert ">Mon<" not in svg and ">Wed<" not in svg and ">Fri<" not in svg
+        assert "<script" not in svg and "<text" not in svg
+        assert 'viewBox="0 0 1200 236"' in svg
         for banned in ("rajwood", "arealmorkov", "dlabanec", "foodtrucky", "plzenskydvur"):
             assert banned.lower() not in svg.lower()
-        # Official GitHub contribution greens must not appear
-        for green in (
-            "#ebedf0", "#9be9a8", "#40c463", "#30a14e", "#216e39",
-            "#161b22", "#0e4429", "#006d32", "#26a641", "#39d353",
-        ):
-            assert green not in svg
-    # Theme chrome
     assert THEMES["light"]["card_fill"] in light
     assert THEMES["dark"]["card_fill"] in dark
-    # Shadows follow the theme: light grey on light, near-black on dark
-    assert THEMES["light"]["card_shadow"] == "#d0d7de"
-    assert THEMES["dark"]["card_shadow"] == "#000000"
-    assert THEMES["light"]["card_shadow"] in light
-    assert THEMES["dark"]["card_shadow"] in dark
     assert THEMES["dark"]["card_shadow"] not in light
-    assert "#c9d1d9" not in dark  # previous inverted (light) shadow
-    # Count theme shadows: outer card + name plate + 3 tiles
-    assert light.count(THEMES["light"]["card_shadow"]) == 5
-    assert dark.count('fill="#000000"') == 5
+    # outer card + 3 tiles
+    assert light.count(THEMES["light"]["card_shadow"]) == 4
+    assert dark.count('fill="#000000"') == 4
     print("self-test ok:", meta)
 
 

@@ -350,8 +350,11 @@ def render_svg(profile: dict[str, Any], now: datetime, theme: str = "light") -> 
     parts.append(f"  <defs>{digit_defs}</defs>")
     parts.append(
         "  <style>"
-        "@keyframes roll{from{transform:translateY(var(--from))}to{transform:translateY(0)}}"
-        ".roll{animation:roll 1.8s cubic-bezier(.16,.84,.24,1) both}"
+        # Roll for ~1.8s, hold the real value, repeat: an <img> can't start
+        # on scroll, so a one-shot roll is over before anyone reaches the card.
+        "@keyframes roll{0%{transform:translateY(var(--from))}"
+        "26%,100%{transform:translateY(0)}}"
+        ".roll{animation:roll 7s cubic-bezier(.16,.84,.24,1) infinite both}"
         "@media (prefers-reduced-motion:reduce){.roll{animation:none}}"
         "</style>"
     )
